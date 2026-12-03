@@ -38,11 +38,23 @@ class EditOperation:
 
     @staticmethod
     def get_label(op):
+        """Return a human-readable label for *op*.
+
+        Examples:
+            >>> [EditOperation.get_label(op) for op in (0, 1, 2, 3, 99)]
+            ['Match', 'Insertion', 'Deletion', 'Substitution', 'Unknown']
+        """
         labels = {0: "Match", 1: "Insertion", 2: "Deletion", 3: "Substitution"}
         return labels.get(op, "Unknown")
 
     @staticmethod
     def get_color(op):
+        """Return the display colour for *op*.
+
+        Examples:
+            >>> [EditOperation.get_color(op) for op in (0, 1, 2, 3, 99)]
+            ['green', 'blue', 'red', 'orange', 'gray']
+        """
         colors = {0: "green", 1: "blue", 2: "red", 3: "orange"}
         return colors.get(op, "gray")
 
@@ -58,6 +70,13 @@ class WaveformComparator:
         window_size: Size of sliding window for comparison
         threshold: Amplitude difference threshold for substitution
         time_warping: Enable dynamic time warping for alignment
+
+        Examples:
+            >>> comparator = WaveformComparator(
+            ...     window_size=10, threshold=0.5, time_warping=False
+            ... )
+            >>> comparator.window_size, comparator.threshold, comparator.time_warping
+            (10, 0.5, False)
         """
         self.window_size = window_size
         self.threshold = threshold
@@ -71,6 +90,64 @@ class WaveformComparator:
         filepath: Path to waveform file or signal type
         is_signal: If True, generate synthetic signal
         sampling_rate: Sampling rate in Hz
+
+        Examples:
+            Synthetic signals all produce the requested number of samples:
+
+            >>> comparator = WaveformComparator()
+            >>> w, t, sr = comparator.load_waveform("sine", True, 100)
+            >>> len(w), len(t), sr
+            (200, 200, 100)
+            >>> for name in ("square", "triangle", "chirp", "ecg", "unknown"):
+            ...     w, _, sr = comparator.load_waveform(name, True, 10)
+            ...     print(name, len(w), sr)
+            square 20 10
+            triangle 20 10
+            chirp 20 10
+            ecg 20 10
+            unknown 20 10
+
+            Text files may hold amplitudes alone or time/amplitude columns:
+
+            >>> import os
+            >>> import tempfile
+            >>> tmp = tempfile.mkdtemp()
+            >>> one = os.path.join(tmp, "one.txt")
+            >>> _ = np.savetxt(one, np.array([1.0, 2.0, 3.0]))
+            >>> w, t, sr = comparator.load_waveform(one)
+            >>> w.tolist(), t.tolist(), sr
+            ([1.0, 2.0, 3.0], [0, 1, 2], 1000)
+            >>> two = os.path.join(tmp, "two.txt")
+            >>> _ = np.savetxt(two, np.array([[0.0, 1.0], [1.0, 2.0], [2.0, 3.0]]))
+            >>> w, t, sr = comparator.load_waveform(two)
+            >>> w.tolist(), t.tolist(), float(sr)
+            ([1.0, 2.0, 3.0], [0.0, 1.0, 2.0], 1.0)
+
+            CSV files use the same one- or two-column conventions:
+
+            >>> two_csv = os.path.join(tmp, "two.csv")
+            >>> with open(two_csv, "w", encoding="utf-8") as handle:
+            ...     _ = handle.write("time,amplitude\\n0.0,1.0\\n1.0,2.0\\n")
+            >>> w, t, sr = comparator.load_waveform(two_csv)
+            >>> w.tolist(), float(sr)
+            ([1.0, 2.0], 1.0)
+            >>> one_csv = os.path.join(tmp, "one.csv")
+            >>> with open(one_csv, "w", encoding="utf-8") as handle:
+            ...     _ = handle.write("amplitude\\n1.0\\n2.0\\n")
+            >>> w, t, sr = comparator.load_waveform(one_csv)
+            >>> w.tolist(), t.tolist(), sr
+            ([1.0, 2.0], [0, 1], 1000)
+
+            An unreadable path falls back to a default sine wave:
+
+            >>> import contextlib
+            >>> import io
+            >>> with contextlib.redirect_stdout(io.StringIO()):
+            ...     w, t, sr = comparator.load_waveform(
+            ...         os.path.join(tmp, "missing.txt")
+            ...     )
+            >>> len(w), len(t), sr
+            (2000, 2000, 1000)
         """
         if is_signal:
             # Generate synthetic waveform
@@ -155,7 +232,17 @@ class WaveformComparator:
                     return waveform, t, sampling_rate
 
     def normalize_waveform(self, waveform):
-        """Normalize waveform to range [-1, 1]"""
+        """Normalize waveform to range [-1, 1]
+
+        Examples:
+            >>> comparator = WaveformComparator()
+            >>> comparator.normalize_waveform(np.array([])).shape
+            (0,)
+            >>> comparator.normalize_waveform(np.array([3.0, 3.0])).tolist()
+            [3.0, 3.0]
+            >>> comparator.normalize_waveform(np.array([0.0, 1.0, 2.0])).tolist()
+            [-1.0, 0.0, 1.0]
+        """
         if len(waveform) == 0:
             return waveform
         min_val = np.min(waveform)
@@ -168,6 +255,16 @@ class WaveformComparator:
         """
         Simplified Dynamic Time Warping for waveform alignment
         Limited to max_len samples to avoid memory issues
+
+        Examples:
+            >>> comparator = WaveformComparator()
+            >>> w1 = np.array([0.0, 1.0, 0.5])
+            >>> w2 = np.array([0.0, 0.8, 0.4, 0.2])
+            >>> path, distance = comparator.simple_dtw(w1, w2)
+            >>> path
+            [(0, 0), (1, 1), (2, 2)]
+            >>> round(float(distance), 2)
+            0.2
         """
         # Limit length for performance
         n = min(len(w1), max_len)
@@ -213,6 +310,69 @@ class WaveformComparator:
         operations: List of edit operations
         aligned_w1, aligned_w2: Aligned waveforms (same length)
         edit_distance: Integer count of non-match operations
+
+        Examples:
+            Empty inputs produce pure insertions or deletions:
+
+            >>> comparator = WaveformComparator()
+            >>> ops, a1, a2, dist = comparator.sliding_window_distance([], [])
+            >>> ops, len(a1), len(a2), dist
+            ([], 0, 0, 0)
+            >>> ops, _, _, dist = comparator.sliding_window_distance([], [1.0, 2.0])
+            >>> ops, dist
+            ([1, 1], 2)
+            >>> ops, _, _, dist = comparator.sliding_window_distance([1.0, 2.0], [])
+            >>> ops, dist
+            ([2, 2], 2)
+
+            With time warping enabled, matching samples become MATCH (0):
+
+            >>> comparator = WaveformComparator(threshold=0.5)
+            >>> ops, _, _, dist = comparator.sliding_window_distance(
+            ...     np.array([0.0, 1.0, 0.0]), np.array([0.0, 1.0, 0.0])
+            ... )
+            >>> ops, dist
+            ([0, 0, 0], 0)
+
+            Without warping, the waveforms are simply padded side by side:
+
+            >>> comparator = WaveformComparator(threshold=0.5, time_warping=False)
+            >>> ops, _, _, dist = comparator.sliding_window_distance(
+            ...     np.array([0.0, 2.0, 0.0]), np.array([0.0, 1.0])
+            ... )
+            >>> ops, dist
+            ([0, 3, 2], 2)
+            >>> ops, _, _, dist = comparator.sliding_window_distance(
+            ...     np.array([0.0, 1.0]), np.array([0.0, 1.0, 2.0])
+            ... )
+            >>> ops, dist
+            ([0, 0, 1], 1)
+
+            A failing DTW falls back to simple alignment:
+
+            >>> from unittest.mock import patch
+            >>> import contextlib
+            >>> import io
+            >>> with patch.object(
+            ...     WaveformComparator, "simple_dtw", side_effect=RuntimeError("boom")
+            ... ):
+            ...     with contextlib.redirect_stdout(io.StringIO()):
+            ...         ops, _, _, dist = WaveformComparator().sliding_window_distance(
+            ...             np.array([0.0, 1.0]), np.array([0.0, 1.0])
+            ...         )
+            >>> ops, dist
+            ([0, 0], 0)
+
+            A warp path that leaves one side produces deletions or insertions:
+
+            >>> def _warp(w1, w2, max_len=1000):
+            ...     return [(1, 3), (3, 1)], 1.0
+            >>> with patch.object(WaveformComparator, "simple_dtw", _warp):
+            ...     ops, _, _, dist = WaveformComparator().sliding_window_distance(
+            ...         np.zeros(3), np.zeros(3)
+            ...     )
+            >>> ops, dist
+            ([2, 1], 2)
         """
         n, m = len(w1), len(w2)
 
@@ -324,6 +484,57 @@ class WaveformComparator:
     ):
         """
         Create comprehensive visualization of waveform comparison
+
+        Examples:
+            >>> import contextlib
+            >>> import io
+            >>> import matplotlib
+            >>> matplotlib.use("Agg")
+            >>> plt.show = lambda: None
+            >>> comparator = WaveformComparator()
+            >>> w1 = np.linspace(-1.0, 1.0, 20)
+            >>> w2 = np.linspace(-1.0, 1.0, 20)
+            >>> ops = [EditOperation.MATCH] * 4 + [EditOperation.SUBSTITUTE] * 2
+            >>> ops += [EditOperation.INSERT] * 1 + [EditOperation.DELETE] * 1
+            >>> fig = comparator.visualize_comparison(
+            ...     w1, w2, np.arange(20), np.arange(20), ops
+            ... )
+            >>> fig is not None
+            True
+            >>> plt.close("all")
+
+            The matrix and operation highlighting can be disabled:
+
+            >>> fig = comparator.visualize_comparison(
+            ...     w1, w2, np.arange(3), np.arange(7),
+            ...     [EditOperation.MATCH] * 20,
+            ...     show_operations=False, show_matrix=False,
+            ... )
+            >>> fig is not None
+            True
+            >>> plt.close("all")
+
+            Empty data and saving the figure are supported:
+
+            >>> fig = comparator.visualize_comparison(
+            ...     np.array([]), np.array([]),
+            ...     np.array([]), np.array([]), [],
+            ... )
+            >>> fig is not None
+            True
+            >>> plt.close("all")
+            >>> import os
+            >>> import tempfile
+            >>> output = os.path.join(tempfile.mkdtemp(), "comparison.png")
+            >>> with contextlib.redirect_stdout(io.StringIO()):
+            ...     fig = comparator.visualize_comparison(
+            ...         w1, w2, np.arange(20), np.arange(20),
+            ...         [EditOperation.MATCH] * 20,
+            ...         save_plot=True, output_file=output,
+            ...     )
+            >>> os.path.isfile(output)
+            True
+            >>> plt.close("all")
         """
         # Ensure we have proper time arrays for display
         if len(t1) != len(w1):
@@ -548,7 +759,45 @@ class WaveformComparator:
         return fig
 
     def generate_report(self, w1, w2, operations, filename1, filename2):
-        """Generate text report of comparison results"""
+        """Generate text report of comparison results
+
+        Examples:
+            The similarity verdict covers every range:
+
+            >>> comparator = WaveformComparator()
+            >>> w1 = np.array([1.0, 2.0, 3.0])
+            >>> w2 = np.array([1.0, 2.0, 3.0])
+            >>> cases = [
+            ...     (4, 4, "VERY SIMILAR"),
+            ...     (3, 4, "SIMILAR"),
+            ...     (3, 5, "MODERATELY SIMILAR"),
+            ...     (2, 5, "DIFFERENT"),
+            ...     (1, 4, "VERY DIFFERENT"),
+            ... ]
+            >>> for matches, total, verdict in cases:
+            ...     ops = [EditOperation.MATCH] * matches
+            ...     ops += [EditOperation.SUBSTITUTE] * (total - matches)
+            ...     report = comparator.generate_report(
+            ...         w1, w2, ops, "a.txt", "b.txt"
+            ...     )
+            ...     print(verdict in report)
+            True
+            True
+            True
+            True
+            True
+
+            Statistics are included only when both waveforms are non-empty:
+
+            >>> "Statistical Comparison" in comparator.generate_report(
+            ...     w1, w2, [EditOperation.MATCH], "a.txt", "b.txt"
+            ... )
+            True
+            >>> "Statistical Comparison" in comparator.generate_report(
+            ...     [], [], [], "a.txt", "b.txt"
+            ... )
+            False
+        """
 
         # Count operations
         op_counts = {}
@@ -627,6 +876,84 @@ Statistical Comparison:
 
 
 def main():
+    """Command-line entry point for waveform comparison.
+
+    Examples:
+        >>> import contextlib
+        >>> import io
+        >>> import os
+        >>> import sys
+        >>> import tempfile
+        >>> from unittest.mock import patch
+        >>> import matplotlib
+        >>> matplotlib.use("Agg")
+        >>> plt.show = lambda: None
+        >>> tmp = tempfile.mkdtemp()
+        >>> def _run(*argv):
+        ...     old = os.getcwd()
+        ...     os.chdir(tmp)
+        ...     try:
+        ...         with patch.object(sys, "argv", ["wave-diff", *argv]):
+        ...             with contextlib.redirect_stdout(io.StringIO()) as out:
+        ...                 with contextlib.redirect_stderr(io.StringIO()):
+        ...                     try:
+        ...                         main()
+        ...                     except SystemExit as exc:
+        ...                         return out.getvalue(), exc.code
+        ...         return out.getvalue(), 0
+        ...     finally:
+        ...         os.chdir(old)
+        >>> out, code = _run("sine", "square", "--synthetic", "--rate", "20")
+        >>> code, "Performing waveform comparison" in out
+        (0, True)
+
+        Flags for warping, matrix visibility, threshold and window size:
+
+        >>> out, code = _run(
+        ...     "sine", "triangle", "--synthetic", "--rate", "20",
+        ...     "--threshold", "0.05", "--window", "10",
+        ...     "--no-warping", "--no-matrix", "--simple",
+        ... )
+        >>> code, "Comparison complete" in out
+        (0, True)
+
+        Reports and plots are written when requested:
+
+        >>> out, code = _run(
+        ...     "sine", "square", "--synthetic", "--rate", "20", "--report"
+        ... )
+        >>> code, os.path.isfile(
+        ...     os.path.join(tmp, "waveform_comparison_report.txt")
+        ... )
+        (0, True)
+        >>> out, code = _run(
+        ...     "sine", "triangle", "--synthetic", "--rate", "20",
+        ...     "--save", "out.png",
+        ... )
+        >>> code, os.path.isfile(os.path.join(tmp, "out.png"))
+        (0, True)
+
+        Two-column files can be supplied instead of synthetic signals:
+
+        >>> f1 = os.path.join(tmp, "w1.txt")
+        >>> f2 = os.path.join(tmp, "w2.txt")
+        >>> _ = np.savetxt(f1, np.array([[0.0, 1.0], [1.0, 0.5], [2.0, 0.0]]))
+        >>> _ = np.savetxt(f2, np.array([[0.0, 0.0], [1.0, 0.5], [2.0, 1.0]]))
+        >>> out, code = _run(f1, f2)
+        >>> code, "Loading waveform 1" in out
+        (0, True)
+
+        A visualization error exits with status 1:
+
+        >>> with patch.object(
+        ...     WaveformComparator,
+        ...     "visualize_comparison",
+        ...     side_effect=RuntimeError("boom"),
+        ... ):
+        ...     out, code = _run("sine", "square", "--synthetic", "--rate", "20")
+        >>> code
+        1
+    """
     parser = argparse.ArgumentParser(
         description="Compare two waveforms using edit distance techniques with graphical output",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -776,7 +1103,18 @@ Examples:
 
 
 def simple_example():
-    """Simple standalone example for testing"""
+    """Simple standalone example for testing
+
+    Examples:
+        >>> import contextlib
+        >>> import io
+        >>> from unittest.mock import patch
+        >>> with patch.object(WaveformComparator, "visualize_comparison"):
+        ...     with contextlib.redirect_stdout(io.StringIO()) as out:
+        ...         simple_example()
+        >>> "Simple Example Results" in out.getvalue()
+        True
+    """
     print("Running simple waveform comparison example...")
 
     # Create synthetic waveforms

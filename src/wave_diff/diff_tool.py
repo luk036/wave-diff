@@ -9,6 +9,13 @@ def simple_diff(file1_content, file2_content, file1_name="file1", file2_name="fi
     Examples:
         >>> simple_diff("a\\nb\\n", "a\\nc\\n")
         '  a\\n- b\\n+ c'
+
+        Inputs of different lengths are handled from either side:
+
+        >>> simple_diff("a\\n", "a\\nb\\n")
+        '  a\\n+ b'
+        >>> simple_diff("a\\nb\\n", "a\\n")
+        '  a\\n- b'
     """
     lines1 = file1_content.splitlines(keepends=True)
     lines2 = file2_content.splitlines(keepends=True)
@@ -95,6 +102,70 @@ def html_diff(file1_content, file2_content, file1_name="file1", file2_name="file
 
 
 def main():
+    """Command-line entry point for the diff tools.
+
+    Examples:
+        >>> import contextlib
+        >>> import io
+        >>> import os
+        >>> import sys
+        >>> import tempfile
+        >>> from unittest.mock import patch
+        >>> tmp = tempfile.mkdtemp()
+        >>> f1 = os.path.join(tmp, "a.txt")
+        >>> f2 = os.path.join(tmp, "b.txt")
+        >>> _ = open(f1, "w", encoding="utf-8").write("line1\\nline2\\nline3\\n")
+        >>> _ = open(f2, "w", encoding="utf-8").write("line1\\nmodified\\nline3\\n")
+        >>> def _run(*argv):
+        ...     cwd = os.getcwd()
+        ...     os.chdir(tmp)
+        ...     try:
+        ...         with patch.object(sys, "argv", ["wave-diff", *argv]):
+        ...             with contextlib.redirect_stdout(io.StringIO()) as out:
+        ...                 try:
+        ...                     main()
+        ...                 except SystemExit as exc:
+        ...                     return out.getvalue(), exc.code
+        ...         return out.getvalue(), 0
+        ...     finally:
+        ...         os.chdir(cwd)
+        >>> out, code = _run(f1, f2)
+        >>> code, "Summary:" in out, "@@" in out
+        (0, True, True)
+        >>> out, code = _run("-f", "simple", f1, f2)
+        >>> "- line2" in out and "+ modified" in out
+        True
+        >>> out, code = _run("-f", "context", f1, f2)
+        >>> "***" in out
+        True
+        >>> out, code = _run("-f", "unified", "-n", "1", f1, f2)
+        >>> "@@" in out
+        True
+
+        HTML output defaults to ``diff_output.html``; an explicit output file
+        is honoured for every format:
+
+        >>> out, code = _run("-f", "html", f1, f2)
+        >>> "Diff saved to" in out, os.path.isfile(os.path.join(tmp, "diff_output.html"))
+        (True, True)
+        >>> report = os.path.join(tmp, "report.html")
+        >>> out, code = _run("-f", "html", "-o", report, f1, f2)
+        >>> os.path.isfile(report), "<html" in open(report, encoding="utf-8").read()
+        (True, True)
+        >>> plain = os.path.join(tmp, "diff.txt")
+        >>> out, code = _run("-f", "simple", "-o", plain, f1, f2)
+        >>> os.path.isfile(plain), "- line2" in open(plain, encoding="utf-8").read()
+        (True, True)
+
+        Missing files and unreadable inputs exit with status 1:
+
+        >>> out, code = _run(os.path.join(tmp, "missing.txt"), f2)
+        >>> code
+        1
+        >>> out, code = _run(tmp, f2)
+        >>> code
+        1
+    """
     parser = argparse.ArgumentParser(
         description="Compare two text files and show differences"
     )

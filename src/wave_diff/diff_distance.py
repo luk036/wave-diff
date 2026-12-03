@@ -77,6 +77,15 @@ def levenshtein_distance_with_path(str1: str, str2: str) -> Tuple[
         1
         >>> path[-1][0]
         <EditOperation.REPLACE: 3>
+
+        Insertions and deletions are reported on the path as well:
+
+        >>> _, _, _, path = levenshtein_distance_with_path("ab", "abc")
+        >>> [op.name for op, _, _ in path]
+        ['MATCH', 'MATCH', 'INSERT']
+        >>> _, _, _, path = levenshtein_distance_with_path("abc", "ab")
+        >>> [op.name for op, _, _ in path]
+        ['MATCH', 'MATCH', 'DELETE']
     """
     m, n = len(str1), len(str2)
 
@@ -144,6 +153,13 @@ def diff_lines(lines1: List[str], lines2: List[str]) -> Tuple[int, str]:
     Examples:
         >>> diff_lines(["a", "b"], ["a", "c"])
         (1, '  a\\n+ c\\n- b')
+
+        Pure deletions and insertions are also supported:
+
+        >>> diff_lines(["a", "b"], ["a"])
+        (1, '  a\\n- b')
+        >>> diff_lines(["a"], ["a", "b"])
+        (1, '  a\\n+ b')
     """
     m, n = len(lines1), len(lines2)
 
@@ -258,6 +274,14 @@ def show_edit_operations(str1: str, str2: str) -> Tuple[
         Step  2: Replace    'b' -> 'c' at position 1
         >>> distance
         1
+
+        Insert and delete steps are printed for the corresponding paths:
+
+        >>> import contextlib
+        >>> import io
+        >>> with contextlib.redirect_stdout(io.StringIO()):
+        ...     _ = show_edit_operations("ab", "abc")
+        ...     _ = show_edit_operations("abc", "ab")
     """
     distance, dp, ops, path = levenshtein_distance_with_path(str1, str2)
 
@@ -297,6 +321,85 @@ def show_edit_operations(str1: str, str2: str) -> Tuple[
 
 
 def main():
+    """Command-line entry point for comparing two text files.
+
+    Examples:
+        >>> import contextlib
+        >>> import io
+        >>> import os
+        >>> import sys
+        >>> import tempfile
+        >>> from unittest.mock import patch
+        >>> tmp = tempfile.mkdtemp()
+        >>> f1 = os.path.join(tmp, "a.txt")
+        >>> f2 = os.path.join(tmp, "b.txt")
+        >>> _ = open(f1, "w", encoding="utf-8").write("line one\\nline two\\n")
+        >>> _ = open(f2, "w", encoding="utf-8").write("line one\\nline changed\\n")
+        >>> def _run(*argv):
+        ...     with patch.object(sys, "argv", ["wave-diff", *argv]):
+        ...         with contextlib.redirect_stdout(io.StringIO()) as out:
+        ...             with contextlib.redirect_stderr(io.StringIO()):
+        ...                 try:
+        ...                     main()
+        ...                 except SystemExit as exc:
+        ...                     return out.getvalue(), exc.code
+        ...     return out.getvalue(), 0
+        >>> out, code = _run(f1, f2)
+        >>> code, "EDIT DISTANCE SUMMARY" in out, "line changed" in out
+        (0, True, True)
+        >>> out, code = _run("-d", f1, f2)
+        >>> "DETAILED EDIT OPERATIONS FOR LINE 2" in out
+        True
+        >>> out, code = _run("-m", f1, f2)
+        >>> "DP MATRIX" in out
+        True
+        >>> out, code = _run("-s", f1, f2)
+        >>> "Comparing" not in out
+        True
+
+        Different line counts and identical files are handled too:
+
+        >>> f3 = os.path.join(tmp, "c.txt")
+        >>> f4 = os.path.join(tmp, "d.txt")
+        >>> f5 = os.path.join(tmp, "e.txt")
+        >>> _ = open(f3, "w", encoding="utf-8").write("a\\nb\\n")
+        >>> _ = open(f4, "w", encoding="utf-8").write("a\\nb\\nc\\n")
+        >>> _ = open(f5, "w", encoding="utf-8").write("a\\nb\\n")
+        >>> out, code = _run("-d", f3, f4)
+        >>> "FILES HAVE DIFFERENT NUMBER OF LINES" in out
+        True
+        >>> out, code = _run("-d", f3, f5)
+        >>> "FILES ARE IDENTICAL" in out
+        True
+
+        Each similarity verdict is reachable:
+
+        >>> pairs = [
+        ...     ("hello world hello\\n", "hello world hallo\\n", "VERY SIMILAR"),
+        ...     ("abcde\\n", "abXde\\n", "MODERATELY SIMILAR"),
+        ...     ("abcde\\n", "abXYZ\\n", "SOMEWHAT DIFFERENT"),
+        ...     ("abc\\n", "xyz\\n", "VERY DIFFERENT"),
+        ... ]
+        >>> for index, (left, right, verdict) in enumerate(pairs):
+        ...     path = os.path.join(tmp, f"v{index}.txt")
+        ...     _ = open(path, "w", encoding="utf-8").write(left)
+        ...     other = os.path.join(tmp, f"w{index}.txt")
+        ...     _ = open(other, "w", encoding="utf-8").write(right)
+        ...     print(verdict in _run(path, other)[0])
+        True
+        True
+        True
+        True
+
+        Missing files and unreadable inputs exit with status 1:
+
+        >>> out, code = _run(os.path.join(tmp, "missing1.txt"), f1)
+        >>> code
+        1
+        >>> out, code = _run(tmp, f1)
+        >>> code
+        1
+    """
     parser = argparse.ArgumentParser(
         description="Compare two text files and show edit distance (Levenshtein Distance)"
     )

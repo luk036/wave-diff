@@ -29,6 +29,12 @@ def levenshtein_distance(str1: str, str2: str) -> Tuple[int, List[List[int]]]:
            │    ↘↘
            │     ↘
            S U B S T R
+
+    Examples:
+        >>> levenshtein_distance("kitten", "sitting")[0]
+        3
+        >>> levenshtein_distance("", "")[0]
+        0
     """
     m, n = len(str1), len(str2)
 
@@ -64,6 +70,13 @@ def levenshtein_distance_with_path(str1: str, str2: str) -> Tuple[
 ]:
     """
     Calculate Levenshtein distance and return the edit path.
+
+    Examples:
+        >>> distance, dp, ops, path = levenshtein_distance_with_path("ab", "ac")
+        >>> distance
+        1
+        >>> path[-1][0]
+        <EditOperation.REPLACE: 3>
     """
     m, n = len(str1), len(str2)
 
@@ -127,6 +140,10 @@ def diff_lines(lines1: List[str], lines2: List[str]) -> Tuple[int, str]:
     """
     Perform diff between two lists of lines.
     Returns edit distance and diff output.
+
+    Examples:
+        >>> diff_lines(["a", "b"], ["a", "c"])
+        (1, '  a\\n+ c\\n- b')
     """
     m, n = len(lines1), len(lines2)
 
@@ -173,7 +190,17 @@ def diff_lines(lines1: List[str], lines2: List[str]) -> Tuple[int, str]:
 
 
 def compute_file_similarity(file1_content: str, file2_content: str) -> Dict[str, Any]:
-    """Compute similarity metrics between two files"""
+    """Compute similarity metrics between two files
+
+    Examples:
+        >>> result = compute_file_similarity("abc", "abd")
+        >>> result["char_distance"], result["line_distance"]
+        (1, 1)
+        >>> round(result["char_similarity"], 2)
+        66.67
+        >>> compute_file_similarity("", "")["char_similarity"]
+        100.0
+    """
     # Character-level Levenshtein distance
     char_distance, char_dp = levenshtein_distance(file1_content, file2_content)
 
@@ -219,7 +246,19 @@ def show_edit_operations(str1: str, str2: str) -> Tuple[
     List[List[EditOperation]],
     List[Tuple[EditOperation, int, int]],
 ]:
-    """Show detailed edit operations between two strings"""
+    """Show detailed edit operations between two strings
+
+    Examples:
+        >>> distance, dp, ops, path = show_edit_operations("ab", "ac")
+        Levenshtein Distance: 1
+        <BLANKLINE>
+        Edit Operations:
+        ------------------------------------------------------------
+        Step  1: Match      'a' -> 'a'
+        Step  2: Replace    'b' -> 'c' at position 1
+        >>> distance
+        1
+    """
     distance, dp, ops, path = levenshtein_distance_with_path(str1, str2)
 
     print(f"Levenshtein Distance: {distance}")

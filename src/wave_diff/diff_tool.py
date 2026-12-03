@@ -4,7 +4,12 @@ import sys
 
 
 def simple_diff(file1_content, file2_content, file1_name="file1", file2_name="file2"):
-    """Simple character-by-character diff showing differences with markers"""
+    """Simple character-by-character diff showing differences with markers
+
+    Examples:
+        >>> simple_diff("a\\nb\\n", "a\\nc\\n")
+        '  a\\n- b\\n+ c'
+    """
     lines1 = file1_content.splitlines(keepends=True)
     lines2 = file2_content.splitlines(keepends=True)
 
@@ -35,7 +40,14 @@ def simple_diff(file1_content, file2_content, file1_name="file1", file2_name="fi
 def unified_diff(
     file1_content, file2_content, file1_name="file1", file2_name="file2", n=3
 ):
-    """Unified diff format (similar to git diff)"""
+    """Unified diff format (similar to git diff)
+
+    Examples:
+        >>> "--- file1" in unified_diff("a\\n", "b\\n")
+        True
+        >>> "+++ file2" in unified_diff("a\\n", "b\\n")
+        True
+    """
     lines1 = file1_content.splitlines(keepends=True)
     lines2 = file2_content.splitlines(keepends=True)
 
@@ -47,7 +59,12 @@ def unified_diff(
 
 
 def context_diff(file1_content, file2_content, file1_name="file1", file2_name="file2"):
-    """Context diff format"""
+    """Context diff format
+
+    Examples:
+        >>> "*** file1" in context_diff("a\\n", "b\\n")
+        True
+    """
     lines1 = file1_content.splitlines(keepends=True)
     lines2 = file2_content.splitlines(keepends=True)
 
@@ -59,7 +76,12 @@ def context_diff(file1_content, file2_content, file1_name="file1", file2_name="f
 
 
 def html_diff(file1_content, file2_content, file1_name="file1", file2_name="file2"):
-    """HTML formatted diff with color coding"""
+    """HTML formatted diff with color coding
+
+    Examples:
+        >>> "<html>" in html_diff("a\\n", "b\\n").lower()
+        True
+    """
     diff = difflib.HtmlDiff(wrapcolumn=80)
 
     lines1 = file1_content.splitlines()

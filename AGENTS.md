@@ -4,7 +4,7 @@ This file provides guidelines for agents operating in this repository.
 
 ## Project Overview
 
-wave-diff is a Python library for waveform and text difference analysis using Levenshtein distance and Dynamic Time Warping (DTW). It requires Python 3.9+.
+wave-diff is a Python library for waveform and text difference analysis using Levenshtein distance and Dynamic Time Warping (DTW). It requires Python 3.10+.
 
 ---
 
@@ -50,7 +50,7 @@ pip install -e .[testing]     # With test dependencies
 ## Code Style Guidelines
 
 ### Python Version
-- Minimum: Python 3.9
+- Minimum: Python 3.10
 - Target: Python 3.12 (for CI)
 
 ### Type Hints
@@ -154,8 +154,8 @@ wave-diff/
 
 ## CI/CD Configuration
 
-- **Test Matrix**: Python 3.9, 3.10, 3.11, 3.12, 3.13
-- **Lint Matrix**: Python 3.9, 3.12
+- **Test Matrix**: Python 3.10, 3.11, 3.12, 3.13
+- **Lint Matrix**: Python 3.10, 3.12
 - **Coverage Threshold**: 10% (minimum for wave_diff module)
 - **Linters**: ruff, flake8, black, isort
 

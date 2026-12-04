@@ -97,5 +97,5 @@ wave-diff/
 
 ## Requirements
 
-- Python 3.9+
+- Python 3.10+
 - typing_extensions
